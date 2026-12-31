@@ -67,6 +67,17 @@ def test(page):
         "request",
         lambda req: requests.append(req.url) if req.url.startswith("http") else None,
     )
+    expect(page.locator("#cacheDrop")).to_contain_text("82.0 pp")
+    expect(page.locator("#freshJump")).to_contain_text("+13,042")
+    page.click("#cacheDrop")
+    expect(page.locator("#focus")).to_have_text("Sample 50")
+    expect(page.locator("#chart .bar[aria-pressed=true]")).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("#focus")).to_have_text("Sample 49")
+    page.click("#freshJump")
+    expect(page.locator("#focus")).to_have_text("Sample 38")
+    page.click("#turns")
+    expect(page.locator("#focus")).to_have_text("Turn 14")
     page.click("#drill")
     expect(page.locator("#chart .bar")).to_have_count(3)
     page.click("#drill")
@@ -91,6 +102,11 @@ def test(page):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), width
     page.click("#lang")
     expect(page.locator("h1")).to_have_text("会话概览")
+    expect(page.locator("#cacheDrop")).to_contain_text("82.0 个百分点")
+    page.click("#export")
+    page.locator("#content summary").click()
+    expect(page.locator("#content pre")).to_contain_text("记录 49 → 50")
+    page.click("#close")
     page.click("#guide")
     expect(page.locator("#content")).to_contain_text("CODEX_HOME")
     page.click("#close")
@@ -98,9 +114,10 @@ def test(page):
     load(page, SECRET + ".jsonl", log())
     expect(page.locator("#source")).to_have_text("Local log")
     expect(page.locator("#metrics strong").first).to_have_text("240")
+    expect(page.locator("#changes")).to_be_hidden()
     assert SECRET not in page.locator("body").inner_text()
     page.click("#export")
-    for key in ["JSON", "CSV"]:
+    for key in ["JSON", "CSV", "Markdown"]:
         with page.expect_download() as d:
             page.locator("#content button").filter(has_text=key).click()
         data = d.value.path().read_bytes()
@@ -108,8 +125,11 @@ def test(page):
         if key == "JSON":
             exported = data
             assert len(json.loads(data)["rows"]) == 2
-        else:
+        elif key == "CSV":
             assert len(data.splitlines()) == 3
+        else:
+            assert b"No qualifying change" in data
+            assert b"elapsed_seconds" not in data
     page.click("#close")
     page.click("#reset")
     expect(page.locator("#source")).to_have_text("Demo session")

@@ -8,10 +8,11 @@ const demo = require("./docs/demo.js");
 const help = [
   "Codex Token Timeline · local usage inspection for Node 20+",
   "",
-  "  node cli.cjs session.jsonl [--json | --csv | --html new-report.html]",
+  "  node cli.cjs session.jsonl [--json | --csv | --markdown | --html new-report.html]",
   "  node cli.cjs - --json          Read JSONL from stdin",
   "  node cli.cjs --demo            Analyze a synthetic session",
   "  node cli.cjs --example         Print synthetic JSONL for testing",
+  "  node cli.cjs - --markdown      Summarize adjacent cache changes without timings",
   "  node cli.cjs --app new.html    Build a standalone offline viewer",
   "",
   "Pass only a file you have permission to inspect. JSON and CSV contain counts,",
@@ -71,7 +72,7 @@ async function main(argv) {
   if (
     !source ||
     (source.startsWith("-") && source !== "-" && source !== "--demo") ||
-    (mode && !["--json", "--csv", "--html"].includes(mode)) ||
+    (mode && !["--json", "--csv", "--markdown", "--html"].includes(mode)) ||
     argv.length !== (mode === "--html" ? 3 : mode ? 2 : 1)
   )
     throw Error("args");
@@ -82,6 +83,12 @@ async function main(argv) {
         ? process.stdin
         : fs.createReadStream(source);
   const report = await timeline.analyze(input);
+  if (mode === "--markdown") {
+    process.stdout.write(
+      timeline.markdown(report, { demo: source === "--demo" }),
+    );
+    return;
+  }
   if (mode === "--json") {
     console.log(JSON.stringify(report));
     return;

@@ -64,6 +64,93 @@ test("rate-only notifications and repeated cumulative values are not extra usage
   });
   assert.equal(T.cacheRate(T.sum(r.rows)), 0.72);
 });
+test("the largest percentage point drop and absolute increase can differ", async () => {
+  const r = await T.analyze([demo()]);
+  const { drop, jump } = T.changes(r.rows);
+  assert.equal(drop.index, 49);
+  assert.equal(drop.points.toFixed(1), "82.0");
+  assert.equal(drop.compacted, true);
+  assert.equal(jump.index, 37);
+  assert.equal(jump.delta, 13042);
+  const summary = T.markdown(r);
+  assert.match(summary, /samples 49 → 50/);
+  assert.match(summary, /samples 37 → 38/);
+  assert.match(T.markdown(r, { zh: true, demo: true }), /合成示例/);
+});
+test("two changes in the same pair do not duplicate their table rows", async () => {
+  const r = await inspect(record(usage(1000, 996)), record(usage(1000, 20)));
+  const summary = T.markdown(r);
+  assert.match(summary, /97.6 percentage points/);
+  assert.match(summary, /Largest uncached input increase · \+976/);
+  assert.equal(
+    summary.split("\n").filter((s) => s.startsWith("| 2 |")).length,
+    1,
+  );
+});
+test("no invented cache drop across an output-only or unknown-cache sample", async () => {
+  for (const middle of [
+    usage(0, 0, 25),
+    { input_tokens: 100, output_tokens: 12 },
+  ]) {
+    const r = await inspect(
+      record(usage(100, 91)),
+      record(middle),
+      record(usage(100, 5)),
+    );
+    assert.deepEqual(T.changes(r.rows), { drop: null, jump: null });
+    assert.deepEqual(T.changes(T.restore(r).rows), { drop: null, jump: null });
+    assert.match(T.markdown(r), /No qualifying change/);
+  }
+});
+test("cache counter disappearance does not reset otherwise consistent counts", async () => {
+  const r = await inspect(
+    count(usage(100, 95)),
+    count({ input_tokens: 200, output_tokens: 0 }, null),
+    count(usage(300, 215), usage(100, 50)),
+  );
+  assert.equal(r.meta.resets, 0);
+  assert.equal(r.meta.cacheMissing, 1);
+  assert.deepEqual(
+    r.rows.map((x) => x.cached),
+    [95, 0, 50],
+  );
+  assert.equal(T.changes(r.rows).drop, null);
+  assert.match(T.markdown(r), /Missing cache counts/);
+  const first = await inspect(
+    count({ input_tokens: 100, output_tokens: 0 }, usage(100, 90)),
+  );
+  assert.equal(first.rows[0].cached, 90);
+  assert.equal(first.meta.cacheMissing, 0);
+});
+test("Markdown never includes filenames, unknown fields, message content or times", async () => {
+  const secret = "hidden-name-shall-not-pass";
+  const r = await inspect(
+    event("user_message", { message: secret }),
+    record(usage(95, 80), secret),
+    record(usage(90, 40)),
+  );
+  r.rows[0].second = 729871;
+  r.rows[0].label = secret;
+  r.meta[secret] = 1;
+  for (const zh of [false, true]) {
+    const output = T.markdown(r, { zh });
+    assert.ok(!output.includes(secret));
+    assert.ok(!output.includes("729871"));
+    assert.ok(!output.includes("private-id"));
+  }
+  r.rows[1].turn = "bad";
+  assert.throws(() => T.markdown(r), /badReport/);
+});
+test("CLI emits a bounded, explicitly synthetic Markdown example", () => {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "../cli.cjs"), "--demo", "--markdown"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Synthetic example/);
+  assert.ok(result.stdout.length < 1800);
+});
 test("a resumed excerpt omits an old balance", async () => {
   const r = await inspect(
     count(usage(5600, 4100, 310), usage(600, 100, 10)),

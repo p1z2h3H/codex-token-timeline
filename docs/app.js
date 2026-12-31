@@ -123,6 +123,32 @@ function exportReport() {
     actions = el("div", "", "buttons");
   const json = el("button", tr("Save JSON", "下载 JSON"), "primary");
   const csv = el("button", tr("Save CSV", "下载 CSV"), "secondary");
+  const md = el("button", tr("Save Markdown", "下载 Markdown"), "secondary");
+  const copy = el("button", tr("Copy summary", "复制摘要"), "primary");
+  const summary = T.markdown(safe, { zh, demo: source === "demo" });
+  const details = el("details", "", "excerpt");
+  const preview = el("pre", summary);
+  const summaryActions = el("div", "", "buttons");
+  summaryActions.append(copy, md);
+  details.append(
+    el("summary", tr("Preview Markdown", "预览 Markdown 摘要")),
+    preview,
+  );
+  md.onclick = () => save(summary, "token-timeline.md", "text/markdown");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(summary);
+      copy.textContent = tr("Copied", "已复制");
+    } catch {
+      details.open = true;
+      const range = document.createRange();
+      range.selectNodeContents(preview);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      copy.textContent = tr("Select Copy", "请手动复制");
+    }
+  };
   json.onclick = () =>
     save(
       JSON.stringify(safe, null, 2) + "\n",
@@ -135,24 +161,26 @@ function exportReport() {
     el(
       "p",
       tr(
-        "Both formats include every usage sample, even when cached input is hidden. No messages, raw filenames, IDs or absolute timestamps are included. Review timing and volume before sharing.",
-        "两种格式均包含所有用量记录，即使图中隐藏了缓存。不会包含消息、原始文件名、标识符或绝对时间。分享前请核对用量和相对时间。",
+        "Exports omit messages, raw filenames, IDs and absolute timestamps. Review the numbers before sharing.",
+        "导出不含消息、原始文件名、标识符和绝对时间。分享前请检查统计数据。",
       ),
     ),
-    el("h3", "JSON"),
+    el("h3", tr("Issue summary", "适合贴进 Issue 的摘要")),
     el(
       "p",
       tr(
-        "Reopen this numeric report in the viewer.",
-        "可在本工具中重新打开，包含统计说明。",
+        "Markdown includes session totals and up to four samples around the largest changes. It leaves out timings.",
+        "Markdown 包含会话总量和最大变化前后的记录，最多列出四条，不含时间信息。",
       ),
     ),
-    el("h3", "CSV"),
+    details,
+    summaryActions,
+    el("h3", tr("Full data", "完整数据")),
     el(
       "p",
       tr(
-        "One numeric row for each sample. Turn 0 indicates missing attribution.",
-        "每条记录一行数字。轮次 0 表示无法确定归属。",
+        "JSON reopens in this viewer. CSV has one row per sample. Both include relative times and cached input. Turn 0 means unassigned.",
+        "JSON 可重新导入，CSV 每条记录一行。两者都包含相对时间和缓存输入，轮次 0 表示无法确定归属。",
       ),
     ),
     actions,
@@ -174,6 +202,10 @@ const diagnostics = () => ({
   ),
   partial: tr("Aggregate or partial usage updates", "合并或不完整的用量更新"),
   unknownTurn: tr("Unassigned samples", "无法确定轮次的记录"),
+  cacheMissing: tr(
+    "Cache count unavailable, counted as zero and excluded from comparisons",
+    "缺失缓存计数，合计按零处理，排除相邻对照",
+  ),
   compactions: tr("Context compaction markers", "上下文压缩标记"),
 });
 const sourceNote = () =>
@@ -344,6 +376,7 @@ function drawMetrics() {
         "partial",
         "resets",
         "unknownTurn",
+        "cacheMissing",
         "longLines",
         "invalid",
         "missing",
@@ -666,7 +699,16 @@ function setMode(turnMode, preferred, only) {
     if (turnMode) focus = groups.findIndex((g) => g.turn === preferred);
     else focus = preferred;
   } else focus = highest;
-  start = 0;
+  start =
+    !turnMode && preferred !== undefined
+      ? Math.max(
+          0,
+          Math.min(
+            preferred - Math.floor(windowSize() / 2),
+            groups.length - windowSize(),
+          ),
+        )
+      : 0;
   selectItem(focus < 0 ? 0 : focus);
 }
 function message(text) {
@@ -680,7 +722,51 @@ function display(data, kind) {
   $("sort").value = "fresh";
   message("");
   drawMetrics();
+  drawChanges();
   setMode(report.rows.some((r) => r.turn));
+}
+function drawChanges() {
+  const { drop, jump } = T.changes(report.rows);
+  const section = $("changes");
+  section.replaceChildren();
+  section.hidden = !drop && !jump;
+  for (const [isDrop, item] of [
+    [true, drop],
+    [false, jump],
+  ]) {
+    if (!item) continue;
+    const i = item.index,
+      before = report.rows[i - 1],
+      after = report.rows[i];
+    const button = el("button", "", "panel change");
+    button.id = isDrop ? "cacheDrop" : "freshJump";
+    const format = isDrop ? (r) => pct(T.cacheRate(r)) : (r) => num(T.fresh(r));
+    const title = isDrop
+      ? tr("Largest cache share drop", "缓存占比最大降幅")
+      : tr("Largest uncached input increase", "未缓存输入最大增量");
+    const change = isDrop
+      ? "−" + item.points.toFixed(1) + tr(" pp", " 个百分点")
+      : "+" + num(item.delta);
+    const values = el("strong", format(before) + " → " + format(after));
+    values.append(el("span", change));
+    const note =
+      tr("Samples ", "记录 ") +
+      num(i) +
+      " → " +
+      num(i + 1) +
+      (item.compacted ? tr(" · Compaction marker", " · 有上下文压缩标记") : "");
+    const text = el("span", "", "changeText");
+    text.append(el("span", title), values, el("small", note));
+    button.append(text, icon("arrow"));
+    button.onclick = () => {
+      setMode(false, i);
+      $("chart").scrollIntoView({ block: "center" });
+      $("chart")
+        .querySelector('[aria-pressed="true"]')
+        ?.focus({ preventScroll: true });
+    };
+    section.append(button);
+  }
 }
 function setLanguage() {
   document.documentElement.lang = zh ? "zh-CN" : "en";
@@ -696,6 +782,7 @@ function setLanguage() {
   $("sort").ariaLabel = tr("Sort table", "排序");
   if (report) {
     drawMetrics();
+    drawChanges();
     selectItem(focus);
   }
 }

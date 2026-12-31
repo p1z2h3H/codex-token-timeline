@@ -12,6 +12,7 @@
     "mixed",
     "partial",
     "unknownTurn",
+    "cacheMissing",
     "compactions",
   ];
   const format = "codex-token-timeline/v1";
@@ -33,13 +34,22 @@
       output: raw.output_tokens,
       reasoning: raw.reasoning_output_tokens ?? 0,
     };
+    if (raw.cached_input_tokens == null) u.cacheMissing = 1;
     return valid(u) ? u : null;
   };
   const total = (obj) => obj.input + obj.output;
   const fresh = (obj) => obj.input - obj.cached;
   const cacheRate = (obj) => (obj.input ? obj.cached / obj.input : null);
-  const minus = (a, b) =>
-    Object.fromEntries(fields.map((k) => [k, a[k] - b[k]]));
+  function minus(a, b) {
+    const difference = Object.fromEntries(fields.map((k) => [k, a[k] - b[k]]));
+    if (a.cacheMissing || b.cacheMissing) {
+      // An absent cumulative cache counter cannot be treated as a real zero
+      // when it disappears or reappears between snapshots.
+      difference.cached = 0;
+      difference.cacheMissing = 1;
+    }
+    return difference;
+  }
   function sum(rows) {
     const value = zero();
     for (const row of rows) for (const key of fields) value[key] += row[key];
@@ -168,10 +178,30 @@
           meta.carry++;
         } else {
           u = cumulative;
+          if (
+            u.cacheMissing &&
+            last &&
+            !last.cacheMissing &&
+            last.input === u.input &&
+            last.output === u.output
+          ) {
+            u = { ...u, cached: last.cached };
+            delete u.cacheMissing;
+          }
           if (!last || total(last) !== total(cumulative)) meta.partial++;
         }
       } else {
         u = minus(cumulative, previous);
+        if (
+          u.cacheMissing &&
+          last &&
+          !last.cacheMissing &&
+          last.input === u.input &&
+          last.output === u.output
+        ) {
+          u.cached = last.cached;
+          delete u.cacheMissing;
+        }
         if (fields.every((k) => u[k] === 0)) {
           meta.repeats++;
           return;
@@ -209,6 +239,7 @@
       if (source !== "last" && lastOnly.length) meta.partial += lastOnly.length;
       const ids = new Map();
       for (const row of rows) {
+        if (row.cacheMissing) meta.cacheMissing++;
         if (!row.turn) {
           meta.unknownTurn++;
           continue;
@@ -297,8 +328,19 @@
       )
         throw Error("badReport");
       const { input, cached, output, reasoning, turn, second, checkpoint } = r;
-      return { input, cached, output, reasoning, turn, second, checkpoint };
+      const clean = {
+        input,
+        cached,
+        output,
+        reasoning,
+        turn,
+        second,
+        checkpoint,
+      };
+      if (r.cacheMissing === 1) clean.cacheMissing = 1;
+      return clean;
     });
+    meta.cacheMissing = rows.filter((r) => r.cacheMissing).length;
     sum(rows);
     return { format, source: value.source, meta, rows };
   }
@@ -348,6 +390,161 @@
       ].join("\n") + "\n"
     );
   }
+  // Compare adjacent, measured samples in file order. Dropping a zero-input
+  // row first would invent an adjacency that never occurred in the log.
+  function changes(rows) {
+    let drop = null,
+      jump = null;
+    for (let i = 1; i < rows.length; i++) {
+      const a = rows[i - 1],
+        b = rows[i];
+      if (!a.input || !b.input || a.cacheMissing || b.cacheMissing) continue;
+      const points = (cacheRate(a) - cacheRate(b)) * 100;
+      const delta = fresh(b) - fresh(a);
+      const change = {
+        index: i,
+        points,
+        delta,
+        compacted: b.checkpoint > a.checkpoint,
+      };
+      if (points >= 0.05 && (!drop || points > drop.points)) drop = change;
+      if (delta > 0 && (!jump || delta > jump.delta)) jump = change;
+    }
+    return { drop, jump };
+  }
+  // Only allowlisted numbers and fixed phrases enter the shareable excerpt.
+  // In particular, never interpolate a filename, an ID or a timestamp.
+  function markdown(report, { zh = false, demo = false } = {}) {
+    const { rows, meta, source } = restore(report);
+    const { drop, jump } = changes(rows);
+    const tr = (en, cn) => (zh ? cn : en);
+    const s = sum(rows);
+    const fmt = (row) =>
+      !row.input || row.cacheMissing
+        ? "—"
+        : (100 * cacheRate(row)).toFixed(1) + "%";
+    const lines = [
+      "## Codex Token Timeline" +
+        (demo ? tr(" · Synthetic example", " · 合成示例") : ""),
+      "",
+      tr("Observed samples", "用量记录") +
+        " · " +
+        rows.length +
+        " (" +
+        source +
+        ")",
+      "",
+      tr(
+        "| Input | Cached input | Uncached input | Output | Total |",
+        "| 输入 | 缓存输入 | 未缓存输入 | 输出 | 合计 |",
+      ),
+      "| ---: | ---: | ---: | ---: | ---: |",
+      "| " +
+        [s.input, s.cached, fresh(s), s.output, total(s)].join(" | ") +
+        " |",
+      "",
+    ];
+    const samples = new Set();
+    for (const [isDrop, item] of [
+      [true, drop],
+      [false, jump],
+    ]) {
+      if (!item) continue;
+      const i = item.index;
+      samples.add(i - 1);
+      samples.add(i);
+      const name = isDrop
+        ? tr("Largest cache share drop", "缓存占比最大降幅") +
+          " · " +
+          item.points.toFixed(1) +
+          tr(" percentage points", " 个百分点")
+        : tr("Largest uncached input increase", "未缓存输入最大增量") +
+          " · +" +
+          item.delta;
+      lines.push(
+        "- " +
+          name +
+          tr(" · samples ", " · 记录 ") +
+          i +
+          " → " +
+          (i + 1) +
+          (item.compacted
+            ? tr(
+                " (compaction marker between samples)",
+                "（两条记录间有压缩标记）",
+              )
+            : ""),
+      );
+    }
+    if (samples.size) {
+      lines.push(
+        "",
+        tr(
+          "| Sample | Turn | Input | Cached | Cache share | Uncached | Output |",
+          "| 记录 | 轮次 | 输入 | 缓存输入 | 缓存占比 | 未缓存输入 | 输出 |",
+        ),
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+      );
+      for (const i of [...samples].sort((a, b) => a - b)) {
+        const r = rows[i];
+        lines.push(
+          "| " +
+            [
+              i + 1,
+              r.turn || "—",
+              r.input,
+              r.cached,
+              fmt(r),
+              fresh(r),
+              r.output,
+            ].join(" | ") +
+            " |",
+        );
+      }
+    } else {
+      lines.push(
+        tr(
+          "No qualifying change between adjacent samples.",
+          "没有符合条件的相邻用量变化。",
+        ),
+      );
+    }
+    const notes = Object.entries(meta)
+      .filter(([, n]) => n)
+      .map(([k, n]) => k + "=" + n);
+    if (notes.length)
+      lines.push(
+        "",
+        tr("Counting notes", "统计说明") + " · " + notes.join(", "),
+      );
+    if (meta.cacheMissing)
+      lines.push(
+        "",
+        tr(
+          "Missing cache counts default to zero in totals and are excluded from comparisons.",
+          "合计时缺失的缓存计数按零处理，相邻对照排除这些记录。",
+        ),
+      );
+    if (source === "last")
+      lines.push(
+        "",
+        tr(
+          "Last-only samples can repeat.",
+          "只提供最近一次用量的记录可能重复。",
+        ),
+      );
+    lines.push(
+      "",
+      tr(
+        "Changes compare consecutive observations. The log cannot establish a cause or a bill.",
+        "变化只对比相邻观测值。日志无法确定变化原因或实际费用。",
+      ),
+      "",
+      "[Codex Token Timeline](https://github.com/p1z2h3H/codex-token-timeline)",
+      "",
+    );
+    return lines.join("\n");
+  }
   const api = {
     format,
     analyze,
@@ -358,6 +555,8 @@
     fresh,
     cacheRate,
     csv,
+    changes,
+    markdown,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Timeline = api;
