@@ -4,7 +4,7 @@
 
 [在线体验](https://p1z2h3h.github.io/codex-token-timeline/?lang=zh) · [下载单文件离线版](https://github.com/p1z2h3H/codex-token-timeline/releases/latest/download/token-timeline.html) · [English](README.md)
 
-[![合成示例中第 14 轮的未缓存输入明显增加](assets/preview.png)](https://p1z2h3h.github.io/codex-token-timeline/?lang=zh)
+[![合成示例中第 14 轮的未缓存输入明显增加](assets/preview.zh-CN.png)](https://p1z2h3h.github.io/codex-token-timeline/?lang=zh)
 
 示例中总用量最高的是第 17 轮，未缓存输入最高的是第 14 轮。勾选「隐藏缓存」即可看到差异。点击柱子查看对应轮次，再点「查看记录」检查该轮的细节。橙色虚线表示上下文压缩后首次观测到的用量。
 

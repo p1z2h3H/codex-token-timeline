@@ -4,7 +4,12 @@
 
 [Try a synthetic session](https://p1z2h3h.github.io/codex-token-timeline/) · [Download one offline HTML file](https://github.com/p1z2h3H/codex-token-timeline/releases/latest/download/token-timeline.html) · [简体中文](README.zh-CN.md) · [Tests](https://github.com/p1z2h3H/codex-token-timeline/actions/workflows/test.yml)
 
-[![A synthetic Codex session with a large uncached input spike on turn 14 and a compaction before turn 18](assets/preview.png)](https://p1z2h3h.github.io/codex-token-timeline/)
+<a href="https://p1z2h3h.github.io/codex-token-timeline/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/preview.png">
+    <img src="assets/demo.gif" alt="A synthetic Codex session with a large uncached input spike on turn 14 and a compaction before turn 18" width="100%">
+  </picture>
+</a>
 
 In the example, **turn 17** has the most total traffic, but **turn 14** has the most uncached input. Select **Hide cached** to see why. Click a bar and inspect the samples behind it. The orange dashed line shows the next observed usage after a compaction marker.
 
