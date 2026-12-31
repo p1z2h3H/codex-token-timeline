@@ -143,9 +143,23 @@ def test(page):
     assert not errors, errors
 
 
+def test_guide(page):
+    for filename in ("index.html", "zh.html"):
+        page.goto((ROOT / "docs/cache-drops" / filename).as_uri())
+        expect(page.locator(".outcome")).to_contain_text("1,959")
+        page.locator("button[data-case=jump]").press("Enter")
+        expect(page.locator(".outcome")).to_contain_text("13,042")
+        page.reload()
+        expect(page.locator(".outcome")).to_contain_text("13,042")
+        page.locator("button[data-case=drop]").click()
+        expect(page.locator(".outcome")).to_contain_text("82.0")
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("PW_EXE"))
         test(b.new_page())
+        if len(sys.argv) == 1:
+            test_guide(b.new_page())
         b.close()
         print("Timeline browser checks passed")

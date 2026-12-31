@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>
+      Did a Codex cache drop increase your uncached input? · Codex Token
+      Timeline
+    </title>
+    <meta
+      name="description"
+      content="A fall from 95% to 13% looks dramatic. A smaller drop can add far more tokens. Compare two pairs of observations from the same synthetic session."
+    />
+    <link
+      rel="canonical"
+      href="https://p1z2h3h.github.io/codex-token-timeline/cache-drops/"
+    />
+    <link
+      rel="alternate"
+      hreflang="en"
+      href="https://p1z2h3h.github.io/codex-token-timeline/cache-drops/"
+    />
+    <link
+      rel="alternate"
+      hreflang="zh-CN"
+      href="https://p1z2h3h.github.io/codex-token-timeline/cache-drops/zh.html"
+    />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:url"
+      content="https://p1z2h3h.github.io/codex-token-timeline/cache-drops/"
+    />
+    <meta
+      property="og:title"
+      content="Did a Codex cache drop increase your uncached input?"
+    />
+    <meta
+      property="og:description"
+      content="A fall from 95% to 13% looks dramatic. A smaller drop can add far more tokens. Compare two pairs of observations from the same synthetic session."
+    />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/p1z2h3H/codex-token-timeline/main/assets/guide.en.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../icon.svg" />
+    <link rel="stylesheet" href="guide.css" />
+    <script src="../timeline.js" defer></script>
+    <script src="../demo.js" defer></script>
+    <script src="example.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="../index.html"
+          ><img src="../icon.svg" width="31" height="31" alt="" />Codex Token
+          Timeline</a
+        >
+        <a class="language" hreflang="zh-CN" href="zh.html">中文</a>
+        <a href="https://github.com/p1z2h3H/codex-token-timeline">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <div class="text">
+          <p class="kicker">Codex token usage</p>
+          <h1>Did a Codex cache drop increase your uncached input?</h1>
+          <p class="sub">
+            A fall from 95% to 13% looks dramatic. A smaller drop can add far
+            more tokens. Compare two pairs of observations from the same
+            synthetic session.
+          </p>
+          <div class="actions">
+            <a class="launch" href="../index.html">Open timeline →</a>
+            <a href="#steps">Steps ↓</a>
+          </div>
+        </div>
+        <section aria-label="Interactive example" class="experiment">
+          <div class="between">
+            <h2>Consecutive samples</h2>
+            <span class="label">Synthetic log</span>
+          </div>
+          <div class="tabs">
+            <button data-case="drop" aria-pressed="true">
+              Cache share drop</button
+            ><button data-case="jump" aria-pressed="false">
+              Uncached increase
+            </button>
+          </div>
+          <div class="legend">
+            <span>Cached input</span><span>Uncached input</span>
+          </div>
+          <div id="result" aria-live="polite"></div>
+          <p class="hint">
+            Both bars use the same scale. Choose a comparison above to see a
+            different pair.
+          </p>
+          <noscript
+            >Enable JavaScript to change the example. The steps below work
+            without it.</noscript
+          >
+        </section>
+      </div>
+      <article id="steps">
+        <h2>Check the input size behind the percentage</h2>
+        <p>
+          Sample 49 had 30,407 input tokens and 28,886 were cached. Sample 50
+          had just 4,000 input tokens and 520 were cached. A drop of about 82
+          percentage points took uncached input from 1,521 to 3,480, a rise of
+          1,959 tokens.
+        </p>
+        <p>
+          Now choose <strong>Uncached increase</strong>. Between samples 37 and
+          38, cache share fell from about 96% to 45%. Uncached input went from
+          1,442 to 14,484. That adds <strong>13,042 tokens</strong>, the largest
+          increase in this example.
+        </p>
+        <pre><code>Uncached input = input tokens − cached input
+Session cache share = sum(cached input) / sum(input)</code></pre>
+        <h3>1. Find a change in the example</h3>
+        <p>
+          <a href="../index.html">Open the timeline</a> and select
+          <strong>Hide cached</strong>. Turn 17 has the most traffic. Turn 14
+          has the most uncached input. Click either comparison below the chart
+          to focus on the later sample, then press the left arrow to inspect its
+          neighbor. The orange line marks the first observation after a
+          compaction.
+        </p>
+        <h3>2. Inspect one rollout on your machine</h3>
+        <p>
+          Pick a <code>rollout-*.jsonl</code> under
+          <code>~/.codex/sessions/</code> or
+          <code>%USERPROFILE%\.codex\sessions\</code> on Windows. If you set
+          <code>CODEX_HOME</code>, start in its sessions folder. You can also
+          <a
+            href="https://github.com/p1z2h3H/codex-token-timeline/releases/latest/download/token-timeline.html"
+            >download the standalone viewer</a
+          >
+          and open it offline.
+        </p>
+        <p>
+          Read <strong>Counting notes</strong>. Cumulative snapshots are
+          differenced, repeated totals add nothing, and pairs with zero input or
+          unavailable cache counts are excluded from comparison. One observation
+          can combine several requests. A compaction marker only establishes
+          order.
+        </p>
+        <h3>3. Share a small excerpt</h3>
+        <p>
+          Choose <strong>Export → Preview Markdown</strong>. The summary
+          includes totals and at most four observations. It omits messages,
+          filenames and timing. With Node.js 20+ and a local copy of the
+          repository, run these commands from its root.
+        </p>
+        <pre><code>node cli.cjs --demo --markdown
+node cli.cjs session.jsonl --markdown</code></pre>
+        <aside>
+          Keep raw logs private. Usage alone cannot show a cause, a bill or
+          remaining credits. See the
+          <a
+            href="https://github.com/p1z2h3H/codex-token-timeline#counting-rules"
+            >counting rules and limits</a
+          >.
+        </aside>
+      </article>
+    </main>
+    <footer>
+      <a href="../index.html">Open timeline →</a
+      ><a href="https://github.com/p1z2h3H/codex-token-timeline/releases/latest"
+        >Offline download ↗</a
+      ><a href="https://github.com/p1z2h3H/codex-token-timeline">Source ↗</a>
+    </footer>
+  </body>
+</html>

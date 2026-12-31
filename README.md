@@ -15,6 +15,8 @@ In the example, **turn 17** has the most total traffic, but **turn 14** has the 
 
 ## Where did cache reuse change?
 
+[Compare two cache drops interactively](https://p1z2h3h.github.io/codex-token-timeline/cache-drops/). See how input size changes the picture without opening a private log.
+
 The largest percentage drop can be different from the largest increase in tokens. Try both comparisons below the chart. Each one jumps to the later observation. Press **←** to inspect the previous sample.
 
 | In the synthetic example | Before | After | Change |
