@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Token Timeline · Local Codex usage viewer</title>
+    <meta
+      name="description"
+      content="Inspect token spikes, cache reuse and output across Codex turns. Load a session JSONL locally or try a synthetic log."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="timeline.js"></script>
+    <script defer src="demo.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="i-open" viewBox="0 0 24 24">
+          <path
+            d="M2 18V6a2 2 0 0 1 2-2h5l3 3h7a2 2 0 0 1 2 2v2M2 19l3-8h17l-3 9H3z"
+          />
+        </symbol>
+        <symbol id="i-save" viewBox="0 0 24 24">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path d="m12 2 3 6.4 7 1-5 5 .9 7L12 18l-6 3.4 1-7-5-5 7-1z" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect x="5" y="10" width="14" height="11" rx="3" />
+          <path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3" />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24">
+          <path d="m9 6 6 6-6 6" />
+        </symbol>
+        <symbol id="i-help" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path
+            d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-1.2.8-1.5 1.4-1.5 2.3M12 17h.01"
+          />
+        </symbol>
+        <symbol id="i-time" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 6v6l4 2" />
+        </symbol>
+        <symbol id="i-lines" viewBox="0 0 24 24">
+          <path d="M5 4h14M5 20h14m-7-9V5m-3 3 3 3 3-3m-3 5v6m-3-3 3-3 3 3" />
+        </symbol>
+        <symbol id="i-spike" viewBox="0 0 24 24">
+          <path d="M2 13h5l3-10 4 18 3-12 2 4h3" />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="./" id="home"
+          ><svg viewBox="0 0 40 40">
+            <rect width="40" height="40" rx="11" fill="#a5a1ff" stroke="none" />
+            <path
+              d="M8 24h5l4-13 5 19 4-14 2 8h4"
+              stroke="#181933"
+              stroke-width="3.5"
+            /></svg
+          >Token Timeline</a
+        >
+        <span class="mark" data-t="for">for Codex</span>
+        <button id="lang">中文</button>
+        <button id="guide">
+          <svg><use href="#i-help" /></svg
+          ><span data-t="guide">How to use</span>
+        </button>
+        <a
+          class="github"
+          href="https://github.com/p1z2h3H/codex-token-timeline"
+          target="_blank"
+          rel="noopener"
+          ><svg><use href="#i-star" /></svg>GitHub</a
+        >
+      </nav>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <div class="line">
+            <h1 data-t="title">Session overview</h1>
+            <span id="source"></span>
+          </div>
+          <div class="meta" id="meta"></div>
+        </div>
+        <div class="buttons">
+          <button class="secondary" id="export">
+            <svg><use href="#i-save" /></svg><span data-t="export">Export</span>
+          </button>
+          <button class="primary" id="open">
+            <svg><use href="#i-open" /></svg><span data-t="open">Open log</span>
+          </button>
+          <input type="file" accept=".jsonl,.ndjson,.json" id="file" hidden />
+        </div>
+      </div>
+      <div id="message" role="status" hidden></div>
+      <div id="metrics" class="panel"></div>
+      <div class="analysis">
+        <section class="panel graph">
+          <div class="row chartTop">
+            <h2 data-t="timeline">Token usage</h2>
+            <div class="toggle">
+              <button id="turns" aria-pressed="true" data-t="turns">
+                Turns
+              </button>
+              <button id="samples" aria-pressed="false" data-t="samples">
+                Samples
+              </button>
+            </div>
+          </div>
+          <div class="row tools">
+            <div class="legend">
+              <span class="cached" id="cachedLegend" data-t="cached"
+                >Cached input</span
+              >
+              <span class="fresh" data-t="fresh">Uncached input</span>
+              <span class="output" data-t="output">Output</span>
+            </div>
+            <label class="hide"
+              ><input type="checkbox" id="noCache" /><span data-t="hide"
+                >Hide cached</span
+              ></label
+            >
+          </div>
+          <div id="chart" role="group" aria-label="Token usage by turn"></div>
+          <div class="row graphFoot">
+            <button id="peak">
+              <svg><use href="#i-spike" /></svg><span id="peakLabel"></span>
+            </button>
+            <div class="pager" id="pager">
+              <button id="back" aria-label="Previous">
+                <svg><use href="#i-arrow" /></svg></button
+              ><span id="range"></span
+              ><button id="next" aria-label="Next">
+                <svg><use href="#i-arrow" /></svg>
+              </button>
+            </div>
+            <span id="checkpoint"
+              ><svg><use href="#i-lines" /></svg
+              ><span data-t="checkpoint">Compaction</span></span
+            >
+          </div>
+        </section>
+        <section class="panel detail" aria-live="polite">
+          <div class="row">
+            <h2 id="focus"></h2>
+            <span id="elapsed"></span>
+          </div>
+          <div class="donut">
+            <svg viewBox="0 0 160 160" id="ring" aria-hidden="true"></svg>
+            <div>
+              <strong id="share"></strong
+              ><span data-t="cachedRatio">Input cached</span>
+            </div>
+          </div>
+          <div id="breakdown"></div>
+          <button id="drill"></button>
+        </section>
+      </div>
+      <section class="panel ledger">
+        <div class="row">
+          <h2 id="listTitle"></h2>
+          <select id="sort" aria-label="Table sort">
+            <option value="fresh" data-t="max">Most uncached input</option>
+            <option value="time" data-t="order">Timeline order</option>
+            <option value="output" data-t="generated">Most output</option>
+            <option value="total" data-t="volume">Most total tokens</option>
+          </select>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr id="columns"></tr>
+            </thead>
+            <tbody id="body"></tbody>
+          </table>
+        </div>
+        <div class="row listFoot">
+          <button id="details"></button
+          ><button id="more" data-t="more">Show more</button>
+        </div>
+      </section>
+      <footer>
+        <span
+          ><svg><use href="#i-lock" /></svg
+          ><span data-t="privacy">Local analysis · No file uploads</span></span
+        >
+        <button id="reset" data-t="reset">Reload demo</button>
+        <a
+          href="https://github.com/p1z2h3H/codex-token-timeline#counting-rules"
+          data-t="rules"
+          >Counting rules ↗</a
+        >
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <div class="row">
+        <h2 id="dialogTitle"></h2>
+        <button id="close" aria-label="Close">×</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="drop" hidden>
+      <b data-t="drop">Drop one Codex JSONL or report JSON</b>
+    </div>
+    <noscript>Enable JavaScript to run the local viewer.</noscript>
+  </body>
+</html>
