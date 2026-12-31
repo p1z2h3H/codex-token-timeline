@@ -1,0 +1,13 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.jsonl
+*.ndjson
+*.csv
+*.log
+.env*
+report.html
+report.json
+.ruff_cache/
+.DS_Store
